@@ -124,3 +124,12 @@ eth_call
 - Preostala ograničenja: globalni ID nepotvrđenog meča može se zauzeti do 7 dana; dva novčanika i dalje mogu dogovoriti izmišljeni meč jer je obostrana prijava odabrani izvor istine, a ugovor ne provjerava stvarne identitete ni događaje.
 - Provjera nakon popravka: `npx hardhat test test/Sigurnost.test.js` — 5 testova prošlo; `npm test` — 36 testova prošlo; `npm --prefix frontend run build` — uspješan.
 - Napomena za deploy: popravak je u novom bytecodeu; već deployani moduli nisu nadogradivi i moraju se ponovno deployati da bi ga dobili.
+
+## Sepolia deploy BoxChainModul
+- Datum: 2026-11-30
+- Mreža: Sepolia (chain ID `11155111`)
+- Status: uspješno objavljeno; Etherscan prikazuje dva stvorena ugovora.
+- Adresa modula: `0x9464dba37fbcdec3dca4dcddcee5d130b1fc2369`
+- Adresa tokena: `0x66a815018b7d33c50e1c24fe2be47d8b4043c70e`
+- Transakcija: `0x93a1095bc894020bcb82a6cba1c12fc3aeb0eb2ba94d048f6ef26dd229968a49`
+- Napomena: Deploy transakcija je uspjela, ali skripta je nakon toga pala pri čitanju `boxToken()`. Nemoj ponovno deployati samo zbog te greške.

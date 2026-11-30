@@ -68,3 +68,14 @@ Run the contract tests from the repository root with:
 ```bash
 npm test
 ```
+
+
+## Odjeljak vezan za E6 commit
+antonio@perceptryx-mqtt:~/Desktop/Blockchain-template$ MODULE_ADDRESS=0x9464dba37fbcdec3dca4dcddcee5d130b1fc2369 TOKEN_ADDRESS=0x66a815018b7d33c50e1c24fe2be47d8b4043c70e npx hardhat run scripts/register.js --network sepolia
+
+[hardhat-keystore] Enter the password: ********
+Boksač registriran: 0xC1C8F892cb797cC47a95951101A6D0D94d1e89c4
+Transaction: 0xea8ce07d8a0afa2b377d177649f24eea8ccf6371ae51eb261ebfc04028868fd2
+Gas used: 574763
+Saldo boksača: 50.0 BOX
+WARNING: hre.network.connect() is deprecated and will be removed in a future version. Use hre.network.create() or hre.network.getOrCreate() instead.

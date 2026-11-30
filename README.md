@@ -69,6 +69,12 @@ Run the contract tests from the repository root with:
 npm test
 ```
 
+## Verified Sepolia contracts
+
+The deployed contracts are verified on Sourcify for Sepolia (chain ID `11155111`):
+
+- `BoxChainModul` — [`0x9464dba37fbcdec3dca4dcddcee5d130b1fc2369`](https://sourcify.dev/server/repo-ui/11155111/0x9464dba37fbcdec3dca4dcddcee5d130b1fc2369)
+- `BoxChainToken` — [`0x66a815018b7d33c50e1c24fe2be47d8b4043c70e`](https://sourcify.dev/server/repo-ui/11155111/0x66a815018b7d33c50e1c24fe2be47d8b4043c70e)
 
 ## Odjeljak vezan za E6 commit
 antonio@perceptryx-mqtt:~/Desktop/Blockchain-template$ MODULE_ADDRESS=0x9464dba37fbcdec3dca4dcddcee5d130b1fc2369 TOKEN_ADDRESS=0x66a815018b7d33c50e1c24fe2be47d8b4043c70e npx hardhat run scripts/register.js --network sepolia

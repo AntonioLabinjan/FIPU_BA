@@ -133,3 +133,68 @@ eth_call
 - Adresa tokena: `0x66a815018b7d33c50e1c24fe2be47d8b4043c70e`
 - Transakcija: `0x93a1095bc894020bcb82a6cba1c12fc3aeb0eb2ba94d048f6ef26dd229968a49`
 - Napomena: Deploy transakcija je uspjela, ali skripta je nakon toga pala pri čitanju `boxToken()`. Nemoj ponovno deployati samo zbog te greške.
+
+### Podaci transakcije na Etherscanu
+
+| Polje na Etherscanu | Što znači | Tvoja vrijednost |
+|---|---|---|
+| Status | Uspjela ili pala | Success |
+| Block | U kojem je bloku i koliko potvrda ima | 12242499 (82 potvrde pri provjeri) |
+| From | Tvoj razvojni račun | `0xC1C8F892cb797cC47a95951101A6D0D94d1e89c4` |
+| To | Piše `Contract Creation` i adresu novog ugovora: objava nema primatelja | `Contract Creation` — modul `0x9464dba37fbcdec3dca4dcddcee5d130b1fc2369`; token stvoren konstruktorom `0x66a815018b7d33c50e1c24fe2be47d8b4043c70e` |
+| Value | `0 ETH`: objava ne šalje novac | 0 ETH |
+| Gas Used | Koliko je posla mreža napravila | 24,260,102 |
+| Gas Price | Cijena jedne jedinice gasa u tom trenutku (`Gwei`) | 0.0000001 Gwei (100 wei; odgovara naknadi i potrošenom gasu) |
+| Transaction Fee | `Gas Used × Gas Price`, ono što si platio | 0.0000000024260102 ETH |
+
+### Zašto su zabilježene dvije transakcije?
+
+To su dvije različite faze rada projekta. Prva transakcija je **deploy**: stvara `BoxChainModul`, a njegov konstruktor pritom stvara i `BoxChainToken`. Zato Etherscan prikazuje dva stvorena ugovora. Nije poslan ETH (`Value: 0 ETH`), ali je potrošen gas za izvršavanje konstruktora i spremanje ugovora na Sepoliji.
+
+Druga transakcija je **registracija boksača**: ona ne stvara novi ugovor, nego poziva već objavljeni `BoxChainModul`. Modul registrira račun i kroz `BoxChainToken` dodjeljuje mu početnih 50 BOX. I ta promjena stanja troši gas; kasnije samo čitanje salda ne šalje transakciju i ne troši gas.
+
+### Registracija boksača i dodjela 50 BOX
+
+- Transakcija: `0xea8ce07d8a0afa2b377d177649f24eea8ccf6371ae51eb261ebfc04028868fd2`
+
+| Polje na Etherscanu | Što znači | Tvoja vrijednost |
+|---|---|---|
+| Status | Uspjela ili pala | Success |
+| Block | U kojem je bloku i koliko potvrda ima | 12242536 (23 potvrde) |
+| From | Račun koji je poslao transakciju | `0xC1C8F892cb797cC47a95951101A6D0D94d1e89c4` |
+| To | Ugovor s kojim je transakcija komunicirala | `0x9464dba37fbcdec3dca4dcddcee5d130b1fc2369` |
+| Value | ETH poslan uz transakciju | 0 ETH |
+| Gas Used | Koliko je posla mreža napravila | 574763 |
+| Gas Price | Cijena jedne jedinice gasa u tom trenutku | 0.010000008 Gwei |
+| Transaction Fee | `Gas Used × Gas Price`, ono što si platio | 0.000005747634598104 ETH |
+
+## Verifikacija ugovora preko Sourcifyja
+
+- **Zašto:** Korisnici mogu usporediti objavljeni izvorni kod s bytecodeom na Sepoliji, umjesto da se oslanjaju samo na opis ugovora.
+- **Čime:** Hardhat naredbom `verify` s Sourcify backendom; za ovaj postupak Sourcify ne traži API ključ.
+- **Što se verificira:** `BoxChainModul` na `0x9464dba37fbcdec3dca4dcddcee5d130b1fc2369` i `BoxChainToken` na `0x66a815018b7d33c50e1c24fe2be47d8b4043c70e`.
+- **Kako:** Modul nema konstruktora s argumentima. Tokenov konstruktor prima modula, zato se njegova adresa navodi nakon tokenove adrese.
+  ```bash
+  npx hardhat verify sourcify --network sepolia 0x9464dba37fbcdec3dca4dcddcee5d130b1fc2369
+  npx hardhat verify sourcify --network sepolia 0x66a815018b7d33c50e1c24fe2be47d8b4043c70e 0x9464dba37fbcdec3dca4dcddcee5d130b1fc2369
+  ```
+- **Rezultat:** `BoxChainToken` je uspješno verificiran na Sourcifyju. Prvi pokušaj s minimalnim compiler inputom nije prošao; ponovni pokušaj s punim Solidity compiler inputom uspio je. Sourcify napominje da se kao rezultat mogu prikazati i nepovezani ugovori. Provjera `BoxChainModul` naredbom je potvrdila da je ugovor već verificiran na Sourcifyju.
+- **Verificirani ugovori:** [`BoxChainToken`](https://sourcify.dev/server/repo-ui/11155111/0x66a815018b7d33c50e1c24fe2be47d8b4043c70e) i [`BoxChainModul`](https://sourcify.dev/server/repo-ui/11155111/0x9464dba37fbcdec3dca4dcddcee5d130b1fc2369).
+- **Preostalo:** Nema; oba ugovora su verificirana.
+
+## E6 — konfiguracija, objava i provjere
+
+- **Konfiguracija mreže:** U `hardhat.config.js` dodana je Sepolia mreža (`chainId 11155111`) s `SEPOLIA_RPC_URL` i `SEPOLIA_PRIVATE_KEY` dohvaćenima kroz Hardhat keystore. Tajne nisu upisane u konfiguraciju.
+- **Deploy skripta:** `scripts/deploy.js` ispisuje mrežu, račun, saldo, hash deploy transakcije, adrese modula i tokena te Etherscan poveznice na Sepoliji. Modul stvara token u konstruktoru.
+- **RPC poteškoća:** Početni RPC URL vraćao je HTTP 404. Ispravljena je adresa na `https://ethereum-sepolia-rpc.publicnode.com`.
+- **Ishod deploya:** Transakcija `0x93a1095bc894020bcb82a6cba1c12fc3aeb0eb2ba94d048f6ef26dd229968a49` uspješno je objavila oba ugovora. Nakon toga je skripta pala pri čitanju `boxToken()` i nije ispisala adrese; Etherscan je potvrdio uspješan deploy, pa se ugovori nisu ponovno objavljivali.
+- **Registracija:** `scripts/register.js` povezuje se s već objavljenim modulom, registrira račun iz `SEPOLIA_PRIVATE_KEY` i nakon transakcije ispisuje BOX saldo. Račun `0xC1C8F892cb797cC47a95951101A6D0D94d1e89c4` registriran je transakcijom `0xea8ce07d8a0afa2b377d177649f24eea8ccf6371ae51eb261ebfc04028868fd2` i dobio je početnih 50 BOX. Ponovna registracija nije moguća.
+- **Etherscan verifikacija:** `ETHERSCAN_API_KEY` spremljen je u Hardhat keystoreu, a konfiguracija `verify.etherscan.apiKey` koristi `configVariable`. Korisnik je potvrdio uspjeh verifikacije obaju ugovora ovim naredbama:
+  ```bash
+  npx hardhat verify etherscan --network sepolia 0x9464dba37fbcdec3dca4dcddcee5d130b1fc2369
+  npx hardhat verify etherscan --network sepolia 0x66a815018b7d33c50e1c24fe2be47d8b4043c70e 0x9464dba37fbcdec3dca4dcddcee5d130b1fc2369
+  ```
+  Druga naredba prosljeđuje adresu modula kao tokenov konstruktorski argument. API ključ nije zapisan u repozitorij.
+- **Blockscout provjera:** Kartica Contract za `BoxChainToken` prikazala je „Contract source code verified (exact match)”, izvor `BoxChainToken.sol` i Solidity `0.8.24`. Poziv `balanceOf(0xC1C8F892cb797cC47a95951101A6D0D94d1e89c4)` vratio je `50000000000000000000`, odnosno 50 BOX s obzirom na 18 decimala. Uputa o 10 tokena ne odgovara ovom projektu: registracija boksača daje 50 BOX.
+- **README:** Dodane su Sourcify poveznice na verificirani kod oba ugovora.
+- **Provjera nakon izmjena:** `npm test` — 36 testova prošlo; `npx hardhat run scripts/deploy.js` — lokalni deploy uspješan; `node --check scripts/register.js` — uspješan.

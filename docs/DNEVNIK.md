@@ -227,3 +227,67 @@ Lokalni deploy koristio je oko 7.9 puta manje gasa od zabilježenog Sepolia depl
 - **Ponovna provjera nakon popravka:** Točni Sepolia podaci ponovno su dali chain ID `11155111` i blok `12242499`; izlaz JSON-a ostao je ispravan. Pogrešna adresa i zadana mreža i dalje završavaju s kodom 1 prije pisanja datoteke. SHA-256 nakon oba negativna testa ostao je `a65c29582857130f555bd2593f8913aa570c0139cbf81b25227c627f93452beb`. Nije objavljen novi ugovor.
 - **Korisnikova završna provjera:** Izvorna naredba `npx hardhat run scripts/izvezi-za-sucelje.js --network sepolia` uspješno je završila u interaktivnom terminalu i ispisala token `0x66A815018B7d33c50E1C24fe2BE47d8B4043C70e`, chain ID `11155111` i blok `12242499`. Lozinka keystorea nije zabilježena. Upozorenje o zastarjelosti `network.connect()` ne sprečava uspješno izvođenje.
 - **ABI provjera:** `BoxChainToken.json` sadrži `balanceOf(address)` i ERC-20 događaj `Transfer(address indexed from, address indexed to, uint256 value)`, koji bilježi mint početnih BOX-a od nulte adrese. `BoxerRegistered` pripada `BoxChainModul` ABI-ju, ne token ABI-ju.
+
+## Vue sučelje — MetaMask i čitanje BOX salda
+
+- **Provider i ABI:** Dodan je `frontend/src/blockchain.js` s `BrowserProvider` objektom pohranjenim u običnoj varijabli modula i read-only `Contract` objektom koji koristi ABI iz `frontend/src/ugovori/BoxChainToken.json`. Provider se ponovno stvara nakon promjene mreže kako ethersov spremljeni `chainId` ne bi blokirao osvježavanje.
+- **Pinia novčanik:** `frontend/src/stores/novcanik.js` čuva samo adresu, `chainId`, saldo, boolean za ulogu i poruku greške. `spoji()` traži račune preko `eth_requestAccounts`; `osvjezi()` prvo provjerava mrežu, a saldo čita samo na Sepoliji. Store sluša `accountsChanged` i `chainChanged`.
+- **Sučelje:** `App.vue` prikazuje poruku za nedostajući MetaMask ili pogrešnu mrežu, adresu, BOX saldo i oznaku uloge; nije dodano slanje transakcija kroz novi novčanik.
+- **Admin uloga:** U ugovorima nije implementirana admin uloga ni getter za nju. Nije izmišljena niti čitana; sučelje prikazuje `Not implemented`.
+- **Provjera:** `npm --prefix frontend run build` uspješan. U browseru su provjereni prikaz bez MetaMaska te simulirani Sepolia račun/saldo i događaji `accountsChanged` i `chainChanged`; nakon promjene mreže prikazuje se očekivani chain ID `11155111`. Simulirani saldo nije stvarno očitanje s lanca.
+
+### Kontrolni popis prije pokretanja
+
+| Provjera | Status | Nalaz |
+|---|---|---|
+| Koristi se `BrowserProvider` i `Contract` iz ethers v6, ne ethers v5 `Web3Provider`. | Vrijedi | `frontend/src/blockchain.js` uvozi `BrowserProvider` i `Contract` iz `ethers`; `Web3Provider` se ne koristi. |
+| Provider i ugovor nisu spremljeni u `ref`, `reactive` ni Pinia store. | Vrijedi | Provider je obična varijabla modula u `blockchain.js`; token ugovor se stvara lokalno pri čitanju, a store vraća samo primitivno stanje i akcije. |
+| `chainId` se provjerava prije čitanja stanja ugovora. | Vrijedi | `osvjezi()` dobiva mrežu, uspoređuje `chainId` s vrijednošću iz JSON-a pa tek nakon toga poziva `balanceOf`. |
+| Read-only ugovor koristi provider, ne signer. | Vrijedi | `getReadOnlyTokenContract()` daje `Contract` objektu `BrowserProvider`; signer se koristi samo u postojećim akcijama koje šalju transakcije. |
+| Adresa i ABI tokena dolaze iz JSON-a iz Dijela 2. | Vrijedi | `blockchain.js` uvozi `BoxChainToken.json` i koristi `adresa` i `abi`; nema ručno prepisane token adrese ni ABI-ja. |
+
+- **Popravci:** Nije bilo stavki koje ne prolaze; kod nije mijenjan u ovom pregledu.
+
+## Raspored odgovornosti u Vue sučelju
+
+- Ethers i MetaMask komunikacija premješteni su iz `App.vue`: `blockchain.js` upravlja providerom, wallet RPC-jem i read-only token ugovorom, dok je `boxchain.js` zadužen za interakcije s modulom i transakcije.
+- Pinia store čuva samo prikazno stanje i izlaže akcije za wallet i BoxChain tokove; `App.vue` koristi storeove vrijednosti i akcije, bez ethers importa.
+- Očuvani su postojeći deploy, registracija, prijava/provjera/poništenje meča, oporavak novčanika i promjena mreže.
+- Provjera nakon preraspodjele: `npm --prefix frontend run build` uspješan. Browser test s mock providerom prikazao je saldo, obradio promjene računa i mreže te nije čitao token saldo nakon prebacivanja na lokalni chain. Testni provider uklonjen je nakon provjere.
+
+## Vježba 7 — scenariji 12–13
+
+| Scenarij | Rezultat |
+|---|---|
+| Pogrešna mreža | Mock providerom promijenjen je chain ID sa Sepolije na Ethereum Mainnet (`1`), a sučelje je prikazalo `Wrong network. Expected chain ID 11155111; connected to 1.` Korisnik je zatim potvrdio stvarnu promjenu u MetaMasku: povratkom na Sepoliju poruka je nestala i podaci su se vratili bez reloada. |
+| Administrator | Nije primjenjivo: `BoxChainModul` i token ne implementiraju admin ulogu ni getter. Sučelje zato prikazuje `Not implemented`; uloga nije izmišljena. Razvojni račun ima 50 BOX prema Blockscout provjeri u nastavku. |
+| Drugi račun | Mock providerom događaj `accountsChanged` prebacio je sučelje s računa iz snimke (`0xb2e1…23f3`, 0 BOX) na razvojni račun (`0xc1c8…89c4`, 50 BOX); adresa i saldo ažurirali su se bez reloada. |
+| Usporedba `balanceOf` s lancem | Blockscout Sepolia `eth_call` na `BoxChainToken.balanceOf` vratio je `0` za `0xb2e1…23f3` i `50000000000000000000` za `0xc1c8…89c4` (50 BOX, 18 decimala). Vrijednosti se podudaraju s odgovarajućim prikazima sučelja. |
+
+## Povijest dodjela BOX-a
+
+- Token ABI nema poseban događaj za dodjelu; povijest se čita iz ERC-20 događaja `Transfer`, koji sadrži pošiljatelja, primatelja i iznos. Prijenos od nulte adrese prikazuje se kao `Token mint`, a ostali kao `Module transfer`.
+- Upit čita događaje od `blokObjave` (`12242499`) do `latest` i sortira ih od najnovijeg. Ugovor prije bloka objave nije postojao, a javni RPC-ovi ograničavaju raspon blokova koji se može pretražiti.
+- [Etherscan Events](https://sepolia.etherscan.io/address/0x66A815018B7d33c50E1c24fe2BE47D8B4043C70e#events) prikazuje `Latest 1 Contract Event`. Sučelje prikazuje isti jedan redak: 50 BOX primatelju `0xC1C8F892cb797cC47a95951101A6D0D94d1e89c4`, blok `12242536`, transakcija [`0xea8ce07d8a0afa2b377d177649f24eea8ccf6371ae51eb261ebfc04028868fd2`](https://sepolia.etherscan.io/tx/0xea8ce07d8a0afa2b377d177649f24eea8ccf6371ae51eb261ebfc04028868fd2).
+- Provjera prikaza napravljena je mock providerom s podacima tog stvarnog Etherscan događaja; tablica je prikazala jedan redak s iznosom, razlogom, blokom i poveznicom na transakciju.
+
+## Vježba 7: sučelje, novčanik i čitanje
+
+- **Što je AI napisao krivo ili zastarjelo i kako sam to našao:** Pregledom kontrolnog popisa i rasporeda odgovornosti našao sam ethers logiku u `App.vue`. Premjestili smo komunikaciju s MetaMaskom i read-only token ugovor u `blockchain.js`, a stanje u Pinia store. Završna provjera pokazala je ethers v6 `BrowserProvider` (ne v5 `Web3Provider`), provider kao običnu varijablu modula i samo obične podatke u storeu.
+- **Pogrešna mreža:** Na Ethereum Mainnetu sučelje je prikazalo `Wrong network. Expected chain ID 11155111; connected to 1.` Povratkom na Sepoliju podaci su se vratili bez osvježavanja stranice.
+- **Saldo u sučelju i na Blockscoutu:** Za `0xb2e15e94817ae53f4af855402b65d41f5ddd23f3` sučelje i Blockscout pokazuju 0 BOX. Za razvojni račun `0xc1c8f892cb797cc47a95951101a6d0d94d1e89c4` oboje pokazuju 50 BOX.
+- **Broj dodjela:** Tablica prikazuje 1 redak, a [Etherscanova kartica Events](https://sepolia.etherscan.io/address/0x66A815018B7d33c50E1c24fe2BE47D8B4043C70e#events) prikazuje `Latest 1 Contract Event`.
+- **Zašto čitanje salda ne otvara MetaMask:** `balanceOf` je read-only poziv (`eth_call`) preko providera. Ne šalje transakciju i ne treba potpis; MetaMask se traži samo za pristup računu pri spajanju.
+- **Raspon događaja:** Povijest počinje od `blokObjave` (`12242499`), a ne od bloka 0: ugovor prije objave nije postojao, a javni RPC-ovi ograničavaju koliko blokova se smije pretraživati odjednom.
+
+
+## Funkcije
+- getEthereum() - provjerava dali postoji Metamask u browseru i vraća njegovu instancu/objekt; ako ga nema, vraća error
+- getBrowserProvider() - kreira provider pri prvom callu, a zatim za svaki idući vrati spremljenu instancu
+- resetBrowserProvider() - postavlja provider na undefined i tako ga zaboravlja; nakon toga će prethodna getBrowserProvider fnc kreirat provider, a ne samo vratit instancu
+- getReadOnlyTokenContract() - napravi tokenov ugovor s adresom i ABI-jem fetchanim iz JSON-a i providerom, bez signera
+- readWallerState() - čita chain ID i dostupne račune, vraća chain ID i prvu adresu ili prazan array ako nema računa
+- requestWalletAccounts() - traži od metamaska pristup računima, ne vraća/ne sprema private key
+- switchWalletNetwork(networkConfig) - pokušava prebacit Metamask na definirani network, ako network nije dodan, doda ga, pa retry-a prebacivanje
+- subscribeToWalletEvents() - registrira listenere za promjenu računa i networka, pri promjeni mreže resetira provider i vraća funkciju za uklanjanje listenera
+- TokenDeployment - nije funkcija, ali je exportani JSON objekt s podacima o tokenu (adress, chain ID, blok objave, ABI)

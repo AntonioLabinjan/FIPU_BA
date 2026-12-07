@@ -1,485 +1,57 @@
 <script setup>
-import { computed, onMounted, onUnmounted, ref } from 'vue'
-import { BrowserProvider, Contract, ContractFactory, formatUnits, getAddress, isAddress } from 'ethers'
-import moduleArtifact from './generated/BoxChainModulArtifact.js'
+import { storeToRefs } from 'pinia'
+import { useNovcanikStore } from './stores/novcanik'
 
-const SEPOLIA_CHAIN_ID = 11155111
-const LOCAL_HARDHAT_CHAIN_ID = 31337
-const LEGACY_MODULE_ADDRESS_STORAGE_KEY = 'boxchain.moduleAddress'
-const configuredModuleAddress = (import.meta.env.VITE_BOXCHAIN_MODULE_ADDRESS || '').trim()
-const moduleAddress = ref(configuredModuleAddress)
-const MODULE_ABI = [
-  'function boxToken() view returns (address)',
-  'function isRegistered(address boxer) view returns (bool)',
-  'function isCareerActive(address boxer) view returns (bool)',
-  'function registerBoxer()',
-  'function reportMatch(uint256 matchId, address opponent, uint8 result)',
-  'function expireMatch(uint256 matchId)',
-  'function recoverWallet(address newWallet)',
-  'function getMatchStatus(uint256 matchId) view returns (bool exists, bool completed, address boxer1, address boxer2, uint8 result1, uint8 result2)',
-]
-const TOKEN_ABI = [
-  'function name() view returns (string)',
-  'function symbol() view returns (string)',
-  'function decimals() view returns (uint8)',
-  'function balanceOf(address account) view returns (uint256)',
-]
-const RESULTS = [
-  { label: 'Win', value: 0 },
-  { label: 'Loss', value: 1 },
-  { label: 'Draw', value: 2 },
-]
-
-const ethereum = typeof window !== 'undefined' ? window.ethereum : undefined
-const account = ref('')
-const chainId = ref(0)
-const registered = ref(false)
-const careerActive = ref(false)
-const balance = ref('0')
-const tokenSymbol = ref('BOX')
-const tokenName = ref('BoxToken')
-const walletError = ref('')
-const successMessage = ref('')
-const transactionHash = ref('')
-const matchId = ref('')
-const opponent = ref('')
-const result = ref(0)
-const recoveryAddress = ref('')
-const lookupMatchId = ref('')
-const matchStatus = ref(null)
-const isBusy = ref(false)
-const isRefreshing = ref(false)
-const deployedModuleAddress = ref('')
-
-const isConnected = computed(() => Boolean(account.value))
-const isOnSepolia = computed(() => chainId.value === SEPOLIA_CHAIN_ID)
-const isOnLocalHardhat = computed(() => chainId.value === LOCAL_HARDHAT_CHAIN_ID)
-const isSupportedNetwork = computed(() => isOnSepolia.value || isOnLocalHardhat.value)
-const hasModuleAddress = computed(() => isAddress(moduleAddress.value))
-const canReadContracts = computed(() => isConnected.value && isSupportedNetwork.value && hasModuleAddress.value)
-const networkName = computed(() => {
-  if (!chainId.value) return 'Not connected'
-  if (isOnSepolia.value) return 'Sepolia'
-  if (isOnLocalHardhat.value) return 'Local Hardhat'
-  return `Unsupported network (${chainId.value})`
-})
-const formattedBalance = computed(() => `${balance.value} ${tokenSymbol.value}`)
-const explorerBaseUrl = computed(() => isOnSepolia.value ? 'https://sepolia.etherscan.io' : '')
-
-function moduleAddressStorageKey(networkChainId) {
-  return `boxchain.moduleAddress.${networkChainId}`
-}
-
-function getModuleAddressForChain(networkChainId) {
-  if (networkChainId === SEPOLIA_CHAIN_ID && configuredModuleAddress) {
-    return configuredModuleAddress
-  }
-  if (networkChainId !== SEPOLIA_CHAIN_ID && networkChainId !== LOCAL_HARDHAT_CHAIN_ID) {
-    return ''
-  }
-
-  let savedAddress = window.localStorage.getItem(moduleAddressStorageKey(networkChainId)) || ''
-  if (!savedAddress && networkChainId === SEPOLIA_CHAIN_ID) {
-    savedAddress = window.localStorage.getItem(LEGACY_MODULE_ADDRESS_STORAGE_KEY) || ''
-  }
-  return savedAddress && isAddress(savedAddress) ? getAddress(savedAddress) : ''
-}
-
-function displayError(error) {
-  if (error?.code === 4001 || error?.code === 'ACTION_REJECTED') {
-    return 'The wallet request was rejected.'
-  }
-  return error?.reason || error?.shortMessage || error?.message || 'Something went wrong. Please try again.'
-}
-
-function clearProfile() {
-  registered.value = false
-  careerActive.value = false
-  balance.value = '0'
-  matchStatus.value = null
-}
-
-function getReadProvider() {
-  if (!ethereum) throw new Error('MetaMask was not detected. Install MetaMask and try again.')
-  return new BrowserProvider(ethereum)
-}
-
-async function refreshProfile() {
-  if (!canReadContracts.value) {
-    clearProfile()
-    return
-  }
-
-  isRefreshing.value = true
-  try {
-    const provider = getReadProvider()
-    const module = new Contract(getAddress(moduleAddress.value), MODULE_ABI, provider)
-    const tokenAddress = await module.boxToken()
-    const token = new Contract(tokenAddress, TOKEN_ABI, provider)
-    const [isBoxer, isActive, rawBalance, name, symbol, decimals] = await Promise.all([
-      module.isRegistered(account.value),
-      module.isCareerActive(account.value),
-      token.balanceOf(account.value),
-      token.name(),
-      token.symbol(),
-      token.decimals(),
-    ])
-
-    registered.value = isBoxer
-    careerActive.value = isActive
-    balance.value = formatUnits(rawBalance, decimals)
-    tokenName.value = name
-    tokenSymbol.value = symbol
-  } catch (error) {
-    clearProfile()
-    walletError.value = `Unable to read BoxChain contracts: ${displayError(error)}`
-  } finally {
-    isRefreshing.value = false
-  }
-}
-
-async function refreshWallet() {
-  if (!ethereum) return
-
-  try {
-    const [accounts, currentChainId] = await Promise.all([
-      ethereum.request({ method: 'eth_accounts' }),
-      ethereum.request({ method: 'eth_chainId' }),
-    ])
-    account.value = accounts[0] || ''
-    chainId.value = Number.parseInt(currentChainId, 16)
-    moduleAddress.value = getModuleAddressForChain(chainId.value)
-    await refreshProfile()
-  } catch (error) {
-    walletError.value = displayError(error)
-  }
-}
-
-function handleAccountsChanged(accounts) {
-  account.value = accounts[0] || ''
-  transactionHash.value = ''
-  deployedModuleAddress.value = ''
-  successMessage.value = ''
-  walletError.value = ''
-  void refreshWallet()
-}
-
-function handleChainChanged() {
-  transactionHash.value = ''
-  deployedModuleAddress.value = ''
-  successMessage.value = ''
-  walletError.value = ''
-  void refreshWallet()
-}
-
-onMounted(async () => {
-  if (!ethereum) return
-  ethereum.on?.('accountsChanged', handleAccountsChanged)
-  ethereum.on?.('chainChanged', handleChainChanged)
-  await refreshWallet()
-})
-
-onUnmounted(() => {
-  ethereum?.removeListener?.('accountsChanged', handleAccountsChanged)
-  ethereum?.removeListener?.('chainChanged', handleChainChanged)
-})
-
-async function connectWallet() {
-  walletError.value = ''
-  successMessage.value = ''
-
-  if (!ethereum) {
-    walletError.value = 'MetaMask was not detected. Install MetaMask and try again.'
-    return
-  }
-
-  try {
-    await ethereum.request({ method: 'eth_requestAccounts' })
-    await refreshWallet()
-  } catch (error) {
-    walletError.value = displayError(error)
-  }
-}
-
-async function deployModule() {
-  walletError.value = ''
-  successMessage.value = ''
-  transactionHash.value = ''
-  deployedModuleAddress.value = ''
-
-  if (!ethereum || !isConnected.value) {
-    walletError.value = 'Connect MetaMask before deploying BoxChain.'
-    return
-  }
-  if (!isSupportedNetwork.value) {
-    walletError.value = 'Switch MetaMask to Sepolia or Local Hardhat before deploying BoxChain.'
-    return
-  }
-  if (hasModuleAddress.value) {
-    walletError.value = 'A BoxChain module address is already configured.'
-    return
-  }
-
-  isBusy.value = true
-  try {
-    const provider = getReadProvider()
-    const signer = await provider.getSigner()
-    const factory = new ContractFactory(moduleArtifact.abi, moduleArtifact.bytecode, signer)
-    const deployedModule = await factory.deploy()
-    const deploymentTransaction = deployedModule.deploymentTransaction()
-    if (!deploymentTransaction) throw new Error('The deployment transaction was not created.')
-
-    transactionHash.value = deploymentTransaction.hash
-    const receipt = await deploymentTransaction.wait()
-    if (!receipt || receipt.status !== 1) {
-      throw new Error('The deployment transaction was not confirmed successfully.')
-    }
-
-    const address = getAddress(await deployedModule.getAddress())
-    moduleAddress.value = address
-    deployedModuleAddress.value = address
-    await refreshProfile()
-    successMessage.value = 'BoxChain module and token deployed successfully.'
-    try {
-      window.localStorage.setItem(moduleAddressStorageKey(chainId.value), address)
-      if (isOnSepolia.value) {
-        window.localStorage.setItem(LEGACY_MODULE_ADDRESS_STORAGE_KEY, address)
-      }
-    } catch (error) {
-      walletError.value = `Deployment succeeded, but the address could not be saved in this browser: ${displayError(error)}`
-    }
-  } catch (error) {
-    walletError.value = displayError(error)
-  } finally {
-    isBusy.value = false
-  }
-}
-
-async function switchNetwork(networkConfig) {
-  walletError.value = ''
-  if (!ethereum) {
-    walletError.value = 'MetaMask was not detected. Install MetaMask and try again.'
-    return
-  }
-
-  try {
-    await ethereum.request({
-      method: 'wallet_switchEthereumChain',
-      params: [{ chainId: networkConfig.chainId }],
-    })
-  } catch (error) {
-    if (error?.code !== 4902) {
-      walletError.value = displayError(error)
-      return
-    }
-
-    try {
-      await ethereum.request({
-        method: 'wallet_addEthereumChain',
-        params: [networkConfig],
-      })
-      await ethereum.request({
-        method: 'wallet_switchEthereumChain',
-        params: [{ chainId: networkConfig.chainId }],
-      })
-    } catch (addError) {
-      walletError.value = displayError(addError)
-    }
-  }
-  await refreshWallet()
-}
-
-async function switchToSepolia() {
-  await switchNetwork({
-    chainId: '0xaa36a7',
-    chainName: 'Sepolia',
-    nativeCurrency: { name: 'Sepolia Ether', symbol: 'ETH', decimals: 18 },
-    rpcUrls: ['https://rpc.sepolia.org'],
-    blockExplorerUrls: ['https://sepolia.etherscan.io'],
-  })
-}
-
-async function switchToLocalHardhat() {
-  await switchNetwork({
-    chainId: '0x7a69',
-    chainName: 'Hardhat Local',
-    nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 },
-    rpcUrls: ['http://127.0.0.1:8545'],
-  })
-}
-
-function forgetLocalDeployment() {
-  try {
-    window.localStorage.removeItem(moduleAddressStorageKey(LOCAL_HARDHAT_CHAIN_ID))
-    moduleAddress.value = ''
-    deployedModuleAddress.value = ''
-    successMessage.value = ''
-    transactionHash.value = ''
-    clearProfile()
-    walletError.value = ''
-  } catch (error) {
-    walletError.value = `Unable to clear the saved local module address: ${displayError(error)}`
-  }
-}
-
-async function submitTransaction(sendTransaction, onConfirmed) {
-  walletError.value = ''
-  successMessage.value = ''
-  transactionHash.value = ''
-  deployedModuleAddress.value = ''
-
-  if (!canReadContracts.value) {
-    walletError.value = 'Connect MetaMask on Sepolia or Local Hardhat and configure the BoxChain module address.'
-    return false
-  }
-
-  isBusy.value = true
-  try {
-    const provider = getReadProvider()
-    const signer = await provider.getSigner()
-    const module = new Contract(getAddress(moduleAddress.value), MODULE_ABI, signer)
-    const transaction = await sendTransaction(module)
-    transactionHash.value = transaction.hash
-    const receipt = await transaction.wait()
-    if (!receipt || receipt.status !== 1) {
-      throw new Error('The transaction was not confirmed successfully.')
-    }
-
-    await refreshProfile()
-    successMessage.value = await onConfirmed()
-    return true
-  } catch (error) {
-    walletError.value = displayError(error)
-    return false
-  } finally {
-    isBusy.value = false
-  }
-}
-
-async function registerBoxer() {
-  await submitTransaction(
-    (module) => module.registerBoxer(),
-    () => 'Registration confirmed. Your career starts with 50 BOX.',
-  )
-}
-
-async function reportMatch() {
-  walletError.value = ''
-  const normalizedOpponent = opponent.value.trim()
-  if (!/^\d+$/.test(matchId.value.trim())) {
-    walletError.value = 'Enter a match ID using digits only.'
-    return
-  }
-  if (!isAddress(normalizedOpponent)) {
-    walletError.value = 'Enter a valid opponent wallet address.'
-    return
-  }
-  if (getAddress(normalizedOpponent) === getAddress(account.value)) {
-    walletError.value = 'Choose a different wallet as your opponent.'
-    return
-  }
-
-  const id = BigInt(matchId.value.trim())
-  const selectedResult = Number(result.value)
-  const submitted = await submitTransaction(
-    (module) => module.reportMatch(id, getAddress(normalizedOpponent), selectedResult),
-    async () => {
-      const provider = getReadProvider()
-      const module = new Contract(getAddress(moduleAddress.value), MODULE_ABI, provider)
-      const status = await module.getMatchStatus(id)
-      matchStatus.value = {
-        id: id.toString(),
-        exists: status.exists,
-        completed: status.completed,
-        boxer1: status.boxer1,
-        boxer2: status.boxer2,
-        result1: RESULTS[Number(status.result1)]?.label,
-        result2: RESULTS[Number(status.result2)]?.label,
-      }
-      lookupMatchId.value = id.toString()
-      return status.completed
-        ? 'Match confirmed. BOX balances and career status have been updated.'
-        : 'Your report is confirmed on-chain. The opponent must submit the matching result.'
-    },
-  )
-  if (submitted) {
-    opponent.value = ''
-    matchId.value = ''
-  }
-}
-
-async function recoverWallet() {
-  const normalizedAddress = recoveryAddress.value.trim()
-  if (!isAddress(normalizedAddress)) {
-    walletError.value = 'Enter a valid destination wallet address.'
-    return
-  }
-  if (getAddress(normalizedAddress) === getAddress(account.value)) {
-    walletError.value = 'Choose a different wallet for recovery.'
-    return
-  }
-
-  const submitted = await submitTransaction(
-    (module) => module.recoverWallet(getAddress(normalizedAddress)),
-    () => 'Wallet recovery confirmed. Connect the new wallet to continue.',
-  )
-  if (submitted) recoveryAddress.value = ''
-}
-
-async function lookupMatch() {
-  walletError.value = ''
-  successMessage.value = ''
-  if (!/^\d+$/.test(lookupMatchId.value.trim())) {
-    walletError.value = 'Enter a match ID using digits only.'
-    return
-  }
-  if (!canReadContracts.value) {
-    walletError.value = 'Connect MetaMask on Sepolia or Local Hardhat and configure the BoxChain module address.'
-    return
-  }
-
-  try {
-    const provider = getReadProvider()
-    const module = new Contract(getAddress(moduleAddress.value), MODULE_ABI, provider)
-    const id = BigInt(lookupMatchId.value.trim())
-    const status = await module.getMatchStatus(id)
-    matchStatus.value = {
-      id: id.toString(),
-      exists: status.exists,
-      completed: status.completed,
-      boxer1: status.boxer1,
-      boxer2: status.boxer2,
-      result1: RESULTS[Number(status.result1)]?.label,
-      result2: RESULTS[Number(status.result2)]?.label,
-    }
-  } catch (error) {
-    walletError.value = displayError(error)
-  }
-}
-
-async function expirePendingMatch() {
-  if (!matchStatus.value?.exists || matchStatus.value.completed) {
-    walletError.value = 'Check a pending match before cancelling its report.'
-    return
-  }
-
-  const id = BigInt(matchStatus.value.id)
-  await submitTransaction(
-    (module) => module.expireMatch(id),
-    () => {
-      matchStatus.value = {
-        id: id.toString(),
-        exists: false,
-        completed: false,
-        boxer1: '',
-        boxer2: '',
-        result1: '',
-        result2: '',
-      }
-      return 'Expired report cancelled. Both boxers can now recover their wallets.'
-    },
-  )
-}
+const novcanik = useNovcanikStore()
+const {
+  adresa: account,
+  chainId,
+  moduleAddress,
+  registered,
+  careerActive,
+  balance,
+  allocationHistory,
+  isHistoryLoading,
+  historyError,
+  tokenSymbol,
+  tokenName,
+  walletError,
+  successMessage,
+  transactionHash,
+  matchId,
+  opponent,
+  result,
+  recoveryAddress,
+  lookupMatchId,
+  matchStatus,
+  isBusy,
+  isRefreshing,
+  deployedModuleAddress,
+  isConnected,
+  isOnSepolia,
+  isOnLocalHardhat,
+  isSupportedNetwork,
+  hasModuleAddress,
+  networkName,
+  walletBalance,
+  walletRole,
+  formattedBalance,
+  explorerBaseUrl,
+} = storeToRefs(novcanik)
+const {
+  connectWallet,
+  deployModule,
+  switchToSepolia,
+  switchToLocalHardhat,
+  forgetLocalDeployment,
+  refreshProfile,
+  registerBoxer,
+  reportMatch,
+  recoverWallet,
+  lookupMatch,
+  expirePendingMatch,
+} = novcanik
+const RESULTS = novcanik.results
 </script>
 
 <template>
@@ -554,6 +126,19 @@ async function expirePendingMatch() {
       <span>Connect MetaMask on {{ networkName }} to deploy BoxChainModul. The connected wallet will pay transaction fees.</span>
     </section>
 
+    <section v-if="isConnected && !hasModuleAddress" class="wallet-card wallet-card-standalone">
+      <span class="card-label">CONNECTED WALLET</span>
+      <p class="wallet-address">{{ account }}</p>
+      <a v-if="isOnSepolia" :href="`${explorerBaseUrl}/address/${account}`" target="_blank" rel="noopener noreferrer">
+        View on Etherscan <span aria-hidden="true">↗</span>
+      </a>
+      <span v-else>Local Hardhat node</span>
+      <div class="wallet-readouts">
+        <p><span>Token balance</span><strong>{{ walletBalance }}</strong></p>
+        <p><span>Admin role</span><strong>{{ walletRole }}</strong></p>
+      </div>
+    </section>
+
     <section v-if="!isConnected" class="welcome-card">
       <div class="welcome-icon" aria-hidden="true">↗</div>
       <div>
@@ -622,6 +207,10 @@ async function expirePendingMatch() {
               View on Etherscan <span aria-hidden="true">↗</span>
             </a>
             <span v-else>Local Hardhat node</span>
+            <div class="wallet-readouts">
+              <p><span>Token balance</span><strong>{{ walletBalance }}</strong></p>
+              <p><span>Admin role</span><strong>{{ walletRole }}</strong></p>
+            </div>
           </article>
         </div>
 
@@ -733,6 +322,69 @@ async function expirePendingMatch() {
       </section>
     </template>
 
+    <section v-if="isConnected && isOnSepolia" class="action-card allocation-history">
+      <div class="action-copy">
+        <p class="eyebrow">ON-CHAIN EVENTS</p>
+        <h2>BOX allocation history</h2>
+        <p>Token transfer events read from the deployment block, newest first.</p>
+      </div>
+      <p v-if="historyError" class="feedback feedback-error" role="alert">
+        Unable to load allocation history: {{ historyError }}
+      </p>
+      <p v-else-if="isHistoryLoading" class="subtle-label">Loading allocation history…</p>
+      <div v-else-if="allocationHistory.length" class="allocation-table-wrap">
+        <table class="allocation-table">
+          <thead>
+            <tr>
+              <th scope="col">Member</th>
+              <th scope="col">Amount</th>
+              <th scope="col">Reason</th>
+              <th scope="col">Block</th>
+              <th scope="col">Transaction</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr
+              v-for="allocation in allocationHistory"
+              :key="`${allocation.hashTransakcije}-${allocation.brojBloka}-${allocation.clan}`"
+            >
+              <td>
+                <a
+                  :href="`${explorerBaseUrl}/address/${allocation.clan}`"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  {{ allocation.clan.slice(0, 6) }}…{{ allocation.clan.slice(-4) }}
+                </a>
+              </td>
+              <td>{{ allocation.iznos }} BOX</td>
+              <td>{{ allocation.razlog }}</td>
+              <td>
+                <a
+                  :href="`${explorerBaseUrl}/block/${allocation.brojBloka}`"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  {{ allocation.brojBloka }}
+                </a>
+              </td>
+              <td>
+                <a
+                  :href="`${explorerBaseUrl}/tx/${allocation.hashTransakcije}`"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  {{ allocation.hashTransakcije.slice(0, 10) }}…
+                </a>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <p v-else class="subtle-label">No BOX transfer events found since token deployment.</p>
+    </section>
+
+    <p v-if="novcanik.greska" class="feedback feedback-error" role="alert">{{ novcanik.greska }}</p>
     <p v-if="walletError" class="feedback feedback-error" role="alert">{{ walletError }}</p>
     <div v-if="successMessage" class="feedback feedback-success" role="status">
       <p>{{ successMessage }}</p>

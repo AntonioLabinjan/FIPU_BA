@@ -131,7 +131,7 @@ eth_call
 - Status: uspješno objavljeno; Etherscan prikazuje dva stvorena ugovora.
 - Adresa modula: `0x9464dba37fbcdec3dca4dcddcee5d130b1fc2369`
 - Adresa tokena: `0x66a815018b7d33c50e1c24fe2be47d8b4043c70e`
-- Transakcija: `0x93a1095bc894020bcb82a6cba1c12fc3aeb0eb2ba94d048f6ef26dd229968a49`
+- Transakcija: [`0x93a1095bc894020bcb82a6cba1c12fc3aeb0eb2ba94d048f6ef26dd229968a49`](https://sepolia.etherscan.io/tx/0x93a1095bc894020bcb82a6cba1c12fc3aeb0eb2ba94d048f6ef26dd229968a49)
 - Napomena: Deploy transakcija je uspjela, ali skripta je nakon toga pala pri čitanju `boxToken()`. Nemoj ponovno deployati samo zbog te greške.
 
 ### Podaci transakcije na Etherscanu
@@ -139,7 +139,7 @@ eth_call
 | Polje na Etherscanu | Što znači | Tvoja vrijednost |
 |---|---|---|
 | Status | Uspjela ili pala | Success |
-| Block | U kojem je bloku i koliko potvrda ima | 12242499 (82 potvrde pri provjeri) |
+| Block | U kojem je bloku i koliko potvrda ima | [12242499](https://sepolia.etherscan.io/block/12242499) |
 | From | Tvoj razvojni račun | `0xC1C8F892cb797cC47a95951101A6D0D94d1e89c4` |
 | To | Piše `Contract Creation` i adresu novog ugovora: objava nema primatelja | `Contract Creation` — modul `0x9464dba37fbcdec3dca4dcddcee5d130b1fc2369`; token stvoren konstruktorom `0x66a815018b7d33c50e1c24fe2be47d8b4043c70e` |
 | Value | `0 ETH`: objava ne šalje novac | 0 ETH |
@@ -155,18 +155,34 @@ Druga transakcija je **registracija boksača**: ona ne stvara novi ugovor, nego 
 
 ### Registracija boksača i dodjela 50 BOX
 
-- Transakcija: `0xea8ce07d8a0afa2b377d177649f24eea8ccf6371ae51eb261ebfc04028868fd2`
+- Transakcija: [`0xea8ce07d8a0afa2b377d177649f24eea8ccf6371ae51eb261ebfc04028868fd2`](https://sepolia.etherscan.io/tx/0xea8ce07d8a0afa2b377d177649f24eea8ccf6371ae51eb261ebfc04028868fd2)
 
 | Polje na Etherscanu | Što znači | Tvoja vrijednost |
 |---|---|---|
 | Status | Uspjela ili pala | Success |
-| Block | U kojem je bloku i koliko potvrda ima | 12242536 (23 potvrde) |
+| Block | U kojem je bloku i koliko potvrda ima | [12242536](https://sepolia.etherscan.io/block/12242536) |
 | From | Račun koji je poslao transakciju | `0xC1C8F892cb797cC47a95951101A6D0D94d1e89c4` |
 | To | Ugovor s kojim je transakcija komunicirala | `0x9464dba37fbcdec3dca4dcddcee5d130b1fc2369` |
 | Value | ETH poslan uz transakciju | 0 ETH |
 | Gas Used | Koliko je posla mreža napravila | 574763 |
 | Gas Price | Cijena jedne jedinice gasa u tom trenutku | 0.010000008 Gwei |
 | Transaction Fee | `Gas Used × Gas Price`, ono što si platio | 0.000005747634598104 ETH |
+
+### Događaji u potvrdi registracije
+
+Potvrda transakcije sadrži dva relevantna događaja ([Etherscan logovi](https://sepolia.etherscan.io/tx/0xea8ce07d8a0afa2b377d177649f24eea8ccf6371ae51eb261ebfc04028868fd2#eventlog)):
+
+- `Transfer` iz ugovora `BoxChainToken` (`0x66a815018b7d33c50e1c24fe2be47d8b4043c70e`): od nulte adrese do registriranog boksača, vrijednost `50000000000000000000` odnosno 50 BOX (log indeks 44).
+- `BoxerRegistered` iz ugovora `BoxChainModul` (`0x9464dba37fbcdec3dca4dcddcee5d130b1fc2369`): registrirani boksač `0xC1C8F892cb797cC47a95951101A6D0D94d1e89c4` (log indeks 45).
+
+### Usporedba lokalne i Sepolia objave
+
+| Mreža | Modul | Blok | Potrošeni gas | Naknada |
+|---|---|---:|---:|---|
+| Lokalni Hardhat | `0x5fbdb2315678afecb367f032d93f642f64180aa3` | 1 | 3,071,535 | Nema stvarne ETH naknade |
+| Sepolia | `0x9464dba37fbcdec3dca4dcddcee5d130b1fc2369` | 12242499 | 24,260,102 | 0.0000000024260102 ETH |
+
+Lokalni deploy koristio je oko 7.9 puta manje gasa od zabilježenog Sepolia deploya. Ovo su deployi s različitih mreža i datuma, ne kontrolirana usporedba identičnih buildova; lokalni Hardhat ne naplaćuje stvarnu mrežnu naknadu. Sepolia deploy transakcija i detalji bloka dostupni su na [Etherscanu](https://sepolia.etherscan.io/tx/0x93a1095bc894020bcb82a6cba1c12fc3aeb0eb2ba94d048f6ef26dd229968a49).
 
 ## Verifikacija ugovora preko Sourcifyja
 

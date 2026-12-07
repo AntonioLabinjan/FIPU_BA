@@ -69,19 +69,16 @@ Run the contract tests from the repository root with:
 npm test
 ```
 
-## Verified Sepolia contracts
+## Sepolia deployment and registration
 
-The deployed contracts are verified on Sourcify for Sepolia (chain ID `11155111`):
+The contracts were deployed on Sepolia (chain ID `11155111`) and their source is verified:
 
-- `BoxChainModul` — [`0x9464dba37fbcdec3dca4dcddcee5d130b1fc2369`](https://sourcify.dev/server/repo-ui/11155111/0x9464dba37fbcdec3dca4dcddcee5d130b1fc2369)
-- `BoxChainToken` — [`0x66a815018b7d33c50e1c24fe2be47d8b4043c70e`](https://sourcify.dev/server/repo-ui/11155111/0x66a815018b7d33c50e1c24fe2be47d8b4043c70e)
+- `BoxChainModul`: [address](https://sepolia.etherscan.io/address/0x9464dba37fbcdec3dca4dcddcee5d130b1fc2369) · [verified source](https://sourcify.dev/server/repo-ui/11155111/0x9464dba37fbcdec3dca4dcddcee5d130b1fc2369)
+- `BoxChainToken` (`BOX`): [address](https://sepolia.etherscan.io/address/0x66a815018b7d33c50e1c24fe2be47d8b4043c70e) · [verified source](https://sourcify.dev/server/repo-ui/11155111/0x66a815018b7d33c50e1c24fe2be47d8b4043c70e)
 
-## Odjeljak vezan za E6 commit
-antonio@perceptryx-mqtt:~/Desktop/Blockchain-template$ MODULE_ADDRESS=0x9464dba37fbcdec3dca4dcddcee5d130b1fc2369 TOKEN_ADDRESS=0x66a815018b7d33c50e1c24fe2be47d8b4043c70e npx hardhat run scripts/register.js --network sepolia
+| Action | Transaction | Block | Gas used | Transaction fee |
+|---|---|---:|---:|---:|
+| Deploy module and token | [Etherscan](https://sepolia.etherscan.io/tx/0x93a1095bc894020bcb82a6cba1c12fc3aeb0eb2ba94d048f6ef26dd229968a49) | 12242499 | 24,260,102 | 0.0000000024260102 ETH |
+| Register boxer and allocate 50 BOX | [Etherscan](https://sepolia.etherscan.io/tx/0xea8ce07d8a0afa2b377d177649f24eea8ccf6371ae51eb261ebfc04028868fd2) | 12242536 | 574,763 | 0.000005747634598104 ETH |
 
-[hardhat-keystore] Enter the password: ********
-Boksač registriran: 0xC1C8F892cb797cC47a95951101A6D0D94d1e89c4
-Transaction: 0xea8ce07d8a0afa2b377d177649f24eea8ccf6371ae51eb261ebfc04028868fd2
-Gas used: 574763
-Saldo boksača: 50.0 BOX
-WARNING: hre.network.connect() is deprecated and will be removed in a future version. Use hre.network.create() or hre.network.getOrCreate() instead.
+The registered wallet is [0xC1C8F892cb797cC47a95951101A6D0D94d1e89c4](https://sepolia.etherscan.io/address/0xC1C8F892cb797cC47a95951101A6D0D94d1e89c4). The registration transaction's [event logs](https://sepolia.etherscan.io/tx/0xea8ce07d8a0afa2b377d177649f24eea8ccf6371ae51eb261ebfc04028868fd2#eventlog) show the 50 BOX mint (`Transfer` from the zero address) and `BoxerRegistered` emitted by the module.
